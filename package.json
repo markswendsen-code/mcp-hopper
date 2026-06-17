@@ -1,6 +1,6 @@
 {
   "name": "@striderlabs/mcp-hopper",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "MCP server for Hopper travel booking with price prediction",
   "author": "Strider Labs <hello@striderlabs.ai>",
   "license": "MIT",

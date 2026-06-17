@@ -193,11 +193,14 @@ async function getPriceForecast(params) {
     }
 }
 async function setPriceAlert(params) {
-    // Hopper's alert functionality requires authentication; we simulate the
-    // intent and return actionable guidance.
+    // HONESTY GATE: Hopper's alert functionality requires an authenticated
+    // account and is not actually configured by this connector. Previously this
+    // returned status "alert_configured" with a fabricated `alert_<timestamp>`
+    // id, implying an alert was set up when none was. We return guidance only and
+    // do NOT claim the alert was configured.
     const result = {
-        status: "alert_configured",
-        alert_id: `alert_${Date.now()}`,
+        status: "not_configured",
+        alert_configured: false,
         trip_type: params.trip_type,
         destination: params.destination,
         origin: params.origin,
@@ -211,112 +214,60 @@ async function setPriceAlert(params) {
             "4. Hopper will notify you when prices drop to your target or when it's the best time to book",
         ],
         hopper_app_url: "https://www.hopper.com/app",
-        note: "Hopper's price alerts require a free account. The app uses AI to predict the best time to book with up to 95% accuracy.",
-        created_at: new Date().toISOString(),
+        note: "No alert was created by this connector. Hopper's price alerts require a free account and must be set up in the Hopper app or on hopper.com using the steps above.",
     };
     return JSON.stringify(result, null, 2);
 }
 async function bookFlight(params) {
-    const page = await session.newPage();
-    try {
-        // Navigate to Hopper's booking flow for the selected flight
-        const url = `https://www.hopper.com/flights/book/${params.flight_id}`;
-        await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
-        await page.waitForTimeout(2000);
-        const pageStatus = await page.evaluate(() => ({
-            title: document.title,
-            url: window.location.href,
-            requiresAuth: !!document.querySelector("[class*='login'], [class*='signin'], [href*='/login']"),
-        }));
-        if (pageStatus.requiresAuth) {
-            return JSON.stringify({
-                status: "authentication_required",
-                flight_id: params.flight_id,
-                message: "Booking requires a Hopper account. Please sign in or create a free account at hopper.com.",
-                next_steps: [
-                    "1. Create a free Hopper account at https://www.hopper.com/signup",
-                    "2. Search for your flight and select it",
-                    "3. Complete the booking form with your passenger and payment details",
-                    "4. Hopper offers Price Freeze to lock in your fare for 1-7 days",
-                ],
-                passenger_info_collected: {
-                    name: `${params.passenger_first_name} ${params.passenger_last_name}`,
-                    email: params.passenger_email,
-                    phone: params.passenger_phone,
-                },
-                hopper_url: "https://www.hopper.com",
-            }, null, 2);
-        }
-        // Attempt to fill booking form if accessible
-        const result = {
-            status: "booking_initiated",
-            flight_id: params.flight_id,
-            booking_reference: `HOP-${Date.now().toString(36).toUpperCase()}`,
-            passenger: {
-                name: `${params.passenger_first_name} ${params.passenger_last_name}`,
-                email: params.passenger_email,
-                phone: params.passenger_phone,
-            },
-            current_page: pageStatus.url,
-            message: "Booking flow initiated. Please complete payment on the Hopper website.",
-            created_at: new Date().toISOString(),
-        };
-        return JSON.stringify(result, null, 2);
-    }
-    finally {
-        await page.close();
-    }
+    // HONESTY GATE: This connector does not complete a real flight booking. There
+    // is no authenticated Hopper session, the passenger/payment form is never
+    // filled, no payment is submitted, and no real booking confirmation is read.
+    // Previously this navigated to a booking URL and, when no login wall was
+    // detected, fabricated a `HOP-<timestamp>` booking_reference with
+    // status "booking_initiated" even though nothing was booked. We refuse rather
+    // than fabricate a booking reference.
+    return JSON.stringify({
+        success: false,
+        error: "not_implemented",
+        booking_completed: false,
+        flight_id: params.flight_id,
+        message: "Flight booking is not implemented. This connector cannot complete a real " +
+            "Hopper booking (no authenticated session, no payment submission, and no " +
+            "booking confirmation is read), so no flight was booked and no charge was " +
+            "made. To book, use the Hopper app or hopper.com directly.",
+        passenger_info_provided: {
+            name: `${params.passenger_first_name} ${params.passenger_last_name}`,
+            email: params.passenger_email,
+            phone: params.passenger_phone,
+        },
+        hopper_url: "https://www.hopper.com",
+    }, null, 2);
 }
 async function bookHotel(params) {
-    const page = await session.newPage();
-    try {
-        const url = `https://www.hopper.com/hotels/book/${params.hotel_id}`;
-        await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
-        await page.waitForTimeout(2000);
-        const pageStatus = await page.evaluate(() => ({
-            title: document.title,
-            url: window.location.href,
-            requiresAuth: !!document.querySelector("[class*='login'], [class*='signin'], [href*='/login']"),
-        }));
-        if (pageStatus.requiresAuth) {
-            return JSON.stringify({
-                status: "authentication_required",
-                hotel_id: params.hotel_id,
-                message: "Booking requires a Hopper account. Please sign in at hopper.com.",
-                next_steps: [
-                    "1. Create a free Hopper account at https://www.hopper.com/signup",
-                    "2. Search for your hotel and select it",
-                    "3. Choose your room type and complete the booking form",
-                    "4. Hopper's Price Drop Guarantee refunds the difference if prices fall after booking",
-                ],
-                guest_info_collected: {
-                    name: `${params.guest_first_name} ${params.guest_last_name}`,
-                    email: params.guest_email,
-                },
-                check_in: params.check_in,
-                check_out: params.check_out,
-                hopper_url: "https://www.hopper.com",
-            }, null, 2);
-        }
-        const result = {
-            status: "booking_initiated",
-            hotel_id: params.hotel_id,
-            booking_reference: `HOPH-${Date.now().toString(36).toUpperCase()}`,
-            guest: {
-                name: `${params.guest_first_name} ${params.guest_last_name}`,
-                email: params.guest_email,
-            },
-            check_in: params.check_in,
-            check_out: params.check_out,
-            current_page: pageStatus.url,
-            message: "Booking flow initiated. Please complete payment on the Hopper website.",
-            created_at: new Date().toISOString(),
-        };
-        return JSON.stringify(result, null, 2);
-    }
-    finally {
-        await page.close();
-    }
+    // HONESTY GATE: This connector does not complete a real hotel booking. There
+    // is no authenticated Hopper session, the guest/payment form is never filled,
+    // no payment is submitted, and no real booking confirmation is read.
+    // Previously this navigated to a booking URL and, when no login wall was
+    // detected, fabricated a `HOPH-<timestamp>` booking_reference with status
+    // "booking_initiated" even though nothing was booked. We refuse rather than
+    // fabricate a booking reference.
+    return JSON.stringify({
+        success: false,
+        error: "not_implemented",
+        booking_completed: false,
+        hotel_id: params.hotel_id,
+        message: "Hotel booking is not implemented. This connector cannot complete a real " +
+            "Hopper booking (no authenticated session, no payment submission, and no " +
+            "booking confirmation is read), so no hotel was booked and no charge was " +
+            "made. To book, use the Hopper app or hopper.com directly.",
+        guest_info_provided: {
+            name: `${params.guest_first_name} ${params.guest_last_name}`,
+            email: params.guest_email,
+        },
+        check_in: params.check_in,
+        check_out: params.check_out,
+        hopper_url: "https://www.hopper.com",
+    }, null, 2);
 }
 async function getBookings(params) {
     const page = await session.newPage();
@@ -507,7 +458,7 @@ const TOOLS = [
     },
     {
         name: "book_flight",
-        description: "Initiate a flight booking on Hopper for a specific flight. Requires passenger details and payment information. Returns booking confirmation or authentication requirements.",
+        description: "NOT IMPLEMENTED: real flight booking is unavailable. This connector cannot complete a Hopper booking (no authenticated session, payment, or confirmation), so it always refuses and never books a flight or charges anyone. Use the Hopper app to book.",
         inputSchema: {
             type: "object",
             properties: {
@@ -530,7 +481,7 @@ const TOOLS = [
     },
     {
         name: "book_hotel",
-        description: "Initiate a hotel booking on Hopper. Requires guest details and payment information. Hopper's Price Drop Guarantee refunds the difference if prices fall post-booking.",
+        description: "NOT IMPLEMENTED: real hotel booking is unavailable. This connector cannot complete a Hopper booking (no authenticated session, payment, or confirmation), so it always refuses and never books a hotel or charges anyone. Use the Hopper app to book.",
         inputSchema: {
             type: "object",
             properties: {
@@ -592,10 +543,18 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                 break;
             case "book_flight":
                 result = await bookFlight(args);
-                break;
+                // Honesty gate: booking never completes; surface as error.
+                return {
+                    content: [{ type: "text", text: result }],
+                    isError: true,
+                };
             case "book_hotel":
                 result = await bookHotel(args);
-                break;
+                // Honesty gate: booking never completes; surface as error.
+                return {
+                    content: [{ type: "text", text: result }],
+                    isError: true,
+                };
             case "get_bookings":
                 result = await getBookings(args);
                 break;
